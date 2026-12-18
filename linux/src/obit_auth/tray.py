@@ -230,6 +230,10 @@ class TrayApp:
 
         self.menu.append(self.Gtk.SeparatorMenuItem())
 
+        self.hide_tray_item = self.Gtk.MenuItem(label="Скрыть иконку из трея")
+        self.hide_tray_item.connect("activate", self._on_hide_tray)
+        self.menu.append(self.hide_tray_item)
+
         self.exit_item = self.Gtk.MenuItem(label="Выход")
         self.exit_item.connect("activate", self._on_exit)
         self.menu.append(self.exit_item)
@@ -402,6 +406,14 @@ class TrayApp:
         win.show_all()
         self._reload_log_window()
 
+    def _on_hide_tray(self, _item: object) -> None:
+        set_autostart_enabled(False)
+        notify(
+            "OBIT Wi-Fi Auto-Auth",
+            "Иконка скрыта. Автозащита работает в фоне. Вернуть: obit-auth tray",
+        )
+        self.Gtk.main_quit()
+
     def _on_exit(self, _item: object) -> None:
         subprocess.run(
             ["systemctl", "--user", "stop", "obit-auto-auth.service"],
@@ -423,10 +435,37 @@ class TrayApp:
         return False
 
 
+def hide_running_tray(
+    lock_path: Path | None = None,
+    desktop_path: Path = DEFAULT_AUTOSTART_PATH,
+) -> bool:
+    """Stop a running tray process (if any) and disable tray XDG autostart."""
+    set_autostart_enabled(False, desktop_path=desktop_path)
+    target = lock_path or get_tray_lock_path()
+    if not target.exists():
+        return False
+    try:
+        pid = int(target.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return False
+    if pid <= 0 or not is_pid_alive(pid):
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+        return True
+    except OSError:
+        return False
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="OBIT Wi-Fi auto-auth system tray indicator")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
+    parser.add_argument("--hide", action="store_true", help="Hide/stop running tray icon and disable tray autostart")
     args = parser.parse_args(argv)
+
+    if args.hide:
+        hide_running_tray()
+        return 0
 
     lock_fh = acquire_single_instance_lock()
     if lock_fh is None:

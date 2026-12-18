@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -14,23 +15,95 @@ namespace ObitAutoAuth
 {
     internal static class Program
     {
+        private const string SingleInstanceMutexName = "Local\\ObitAutoAuthSingleInstance";
+        private const string WakeEventName = "Local\\ObitAutoAuthWakeEvent";
+        private const string HideTrayEventName = "Local\\ObitAutoAuthHideTrayEvent";
+        private const string CheckNowEventName = "Local\\ObitAutoAuthCheckNowEvent";
+        private const string QuitEventName = "Local\\ObitAutoAuthQuitEvent";
+
+        [DllImport("kernel32.dll")]
+        private static extern bool AttachConsole(int dwProcessId);
+
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            string cmd = args != null && args.Length > 0 ? args[0].Trim().ToLowerInvariant() : string.Empty;
+            if (cmd == "--status")
+            {
+                PrintStatusAndExit();
+                return;
+            }
+
             bool createdNew;
-            using (Mutex mutex = new Mutex(true, "Local\\ObitAutoAuthSingleInstance", out createdNew))
-            using (EventWaitHandle wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ObitAutoAuthWakeEvent"))
+            using (Mutex mutex = new Mutex(true, SingleInstanceMutexName, out createdNew))
+            using (EventWaitHandle wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, WakeEventName))
+            using (EventWaitHandle hideTrayEvent = new EventWaitHandle(false, EventResetMode.AutoReset, HideTrayEventName))
+            using (EventWaitHandle checkNowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, CheckNowEventName))
+            using (EventWaitHandle quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName))
             {
                 if (!createdNew)
                 {
-                    try { wakeEvent.Set(); } catch { }
+                    if (cmd == "--hide-tray" || cmd == "--headless")
+                    {
+                        try { hideTrayEvent.Set(); } catch { }
+                    }
+                    else if (cmd == "--now")
+                    {
+                        try { checkNowEvent.Set(); } catch { }
+                    }
+                    else if (cmd == "--quit")
+                    {
+                        try { quitEvent.Set(); } catch { }
+                    }
+                    else
+                    {
+                        try { wakeEvent.Set(); } catch { }
+                    }
                     return;
+                }
+
+                if (cmd == "--quit")
+                {
+                    return;
+                }
+
+                bool? trayOverride = null;
+                if (cmd == "--headless" || cmd == "--hide-tray")
+                {
+                    trayOverride = false;
+                }
+                else if (cmd == "--show-tray")
+                {
+                    trayOverride = true;
                 }
 
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new TrayAppContext(wakeEvent));
+                Application.Run(new TrayAppContext(wakeEvent, hideTrayEvent, checkNowEvent, quitEvent, trayOverride));
+            }
+        }
+
+        private static void PrintStatusAndExit()
+        {
+            AttachConsole(-1);
+            bool running = false;
+            try
+            {
+                Mutex existing = Mutex.OpenExisting(SingleInstanceMutexName);
+                existing.Close();
+                running = true;
+            }
+            catch { }
+
+            string appDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ObitAutoAuth");
+            string statePath = Path.Combine(appDir, "state.txt");
+            Console.WriteLine("Running: " + (running ? "yes" : "no"));
+            if (File.Exists(statePath))
+            {
+                try { Console.WriteLine(File.ReadAllText(statePath)); } catch { }
             }
         }
     }
@@ -52,6 +125,9 @@ namespace ObitAutoAuth
         private readonly Control _uiInvoker;
         private readonly System.Windows.Forms.Timer _timer;
         private readonly RegisteredWaitHandle _wakeWaitHandle;
+        private readonly RegisteredWaitHandle _hideTrayWaitHandle;
+        private readonly RegisteredWaitHandle _checkNowWaitHandle;
+        private readonly RegisteredWaitHandle _quitWaitHandle;
 
         private int _checking = 0;
         private string _lastAlertKey = string.Empty;
@@ -63,7 +139,12 @@ namespace ObitAutoAuth
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool DestroyIcon(IntPtr handle);
 
-        public TrayAppContext(EventWaitHandle wakeEvent)
+        public TrayAppContext(
+            EventWaitHandle wakeEvent,
+            EventWaitHandle hideTrayEvent,
+            EventWaitHandle checkNowEvent,
+            EventWaitHandle quitEvent,
+            bool? trayOverride)
         {
             _appDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -71,6 +152,11 @@ namespace ObitAutoAuth
             _log = new Logger(_appDir);
             _settings = new AppSettings(_appDir);
             _settings.Load();
+            if (trayOverride.HasValue)
+            {
+                _settings.TrayIconVisible = trayOverride.Value;
+                _settings.Save();
+            }
 
             _engine = new MonitorEngine(_log, ApplyPresentation, HandleNotification);
 
@@ -88,6 +174,7 @@ namespace ObitAutoAuth
             _notifyItem.Checked = _settings.NotificationsEnabled;
 
             ToolStripMenuItem openLogItem = new ToolStripMenuItem("Открыть журнал работы", null, OnOpenLog);
+            ToolStripMenuItem hideTrayItem = new ToolStripMenuItem("Скрыть иконку из трея", null, OnHideTray);
             ToolStripMenuItem exitItem = new ToolStripMenuItem("Выход", null, OnExit);
 
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -100,12 +187,13 @@ namespace ObitAutoAuth
             menu.Items.Add(_notifyItem);
             menu.Items.Add(openLogItem);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(hideTrayItem);
             menu.Items.Add(exitItem);
 
             _trayIcon = new NotifyIcon();
             _trayIcon.ContextMenuStrip = menu;
             _trayIcon.Text = "OBIT Wi-Fi Auto-Auth";
-            _trayIcon.Visible = true;
+            _trayIcon.Visible = _settings.TrayIconVisible;
             _trayIcon.BalloonTipClicked += OnBalloonClicked;
 
             _uiInvoker = new Control();
@@ -129,9 +217,27 @@ namespace ObitAutoAuth
                 null,
                 -1,
                 false);
+            _hideTrayWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                hideTrayEvent,
+                OnHideTraySignal,
+                null,
+                -1,
+                false);
+            _checkNowWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                checkNowEvent,
+                OnCheckNowSignal,
+                null,
+                -1,
+                false);
+            _quitWaitHandle = ThreadPool.RegisterWaitForSingleObject(
+                quitEvent,
+                OnQuitSignal,
+                null,
+                -1,
+                false);
 
             _log.Info("ObitAutoAuth started");
-            if (!_settings.WelcomeShown)
+            if (_settings.TrayIconVisible && !_settings.WelcomeShown)
             {
                 _settings.WelcomeShown = true;
                 _settings.Save();
@@ -203,7 +309,22 @@ namespace ObitAutoAuth
                 _statusItem.Text = p.StatusText;
                 _trayIcon.Text = p.StatusText.Length > 63 ? p.StatusText.Substring(0, 63) : p.StatusText;
                 UpdateTrayIcon(p.DotColor);
+                WriteStateFile(p.StatusText);
             });
+        }
+
+        private void WriteStateFile(string statusText)
+        {
+            try
+            {
+                Directory.CreateDirectory(_appDir);
+                string content = string.Format("Status: {0}{1}TrayIcon: {2}{1}",
+                    statusText,
+                    Environment.NewLine,
+                    _settings.TrayIconVisible ? "visible" : "hidden");
+                File.WriteAllText(Path.Combine(_appDir, "state.txt"), content, Encoding.UTF8);
+            }
+            catch { }
         }
 
         private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
@@ -317,9 +438,37 @@ namespace ObitAutoAuth
         private void OnSecondInstanceWake(object state, bool timedOut)
         {
             if (timedOut) return;
-            ShowBalloon("already_running", "OBIT Wi-Fi Auto-Auth",
-                "Программа уже запущена.", ToolTipIcon.Info, true);
+            RunOnUi(delegate
+            {
+                bool wasHidden = !_settings.TrayIconVisible;
+                _settings.TrayIconVisible = true;
+                _settings.Save();
+                _trayIcon.Visible = true;
+                if (!wasHidden)
+                {
+                    ShowBalloon("already_running", "OBIT Wi-Fi Auto-Auth",
+                        "Программа уже запущена.", ToolTipIcon.Info, true);
+                }
+            });
             TriggerCheckAsync(true, false);
+        }
+
+        private void OnHideTraySignal(object state, bool timedOut)
+        {
+            if (timedOut) return;
+            RunOnUi(delegate { SetTrayHidden(false); });
+        }
+
+        private void OnCheckNowSignal(object state, bool timedOut)
+        {
+            if (timedOut) return;
+            TriggerCheckAsync(true, true);
+        }
+
+        private void OnQuitSignal(object state, bool timedOut)
+        {
+            if (timedOut) return;
+            RunOnUi(delegate { OnExit(this, EventArgs.Empty); });
         }
 
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
@@ -400,12 +549,54 @@ namespace ObitAutoAuth
             catch { }
         }
 
+        private void OnHideTray(object sender, EventArgs e)
+        {
+            SetTrayHidden(true);
+        }
+
+        private void SetTrayHidden(bool showHintIfFirst)
+        {
+            _settings.TrayIconVisible = false;
+            if (showHintIfFirst && !_settings.HideHintShown)
+            {
+                _settings.HideHintShown = true;
+                _settings.Save();
+                if (_trayIcon.Visible)
+                {
+                    _trayIcon.ShowBalloonTip(5000, "OBIT Wi-Fi Auto-Auth",
+                        "Значок скрыт. Программа продолжает работать в фоне. Запустите её снова, чтобы вернуть значок.",
+                        ToolTipIcon.Info);
+                    System.Windows.Forms.Timer hideTimer = new System.Windows.Forms.Timer();
+                    hideTimer.Interval = 1500;
+                    hideTimer.Tick += delegate
+                    {
+                        hideTimer.Stop();
+                        hideTimer.Dispose();
+                        if (!_settings.TrayIconVisible)
+                        {
+                            _trayIcon.Visible = false;
+                        }
+                    };
+                    hideTimer.Start();
+                    return;
+                }
+            }
+            else
+            {
+                _settings.Save();
+            }
+            _trayIcon.Visible = false;
+        }
+
         private void OnExit(object sender, EventArgs e)
         {
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
             NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
             _wakeWaitHandle.Unregister(null);
+            _hideTrayWaitHandle.Unregister(null);
+            _checkNowWaitHandle.Unregister(null);
+            _quitWaitHandle.Unregister(null);
             _timer.Stop();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();

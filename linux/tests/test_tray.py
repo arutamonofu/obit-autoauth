@@ -10,6 +10,7 @@ from obit_auth.tray import (
     acquire_single_instance_lock,
     ensure_tray_icons,
     format_tray_presentation,
+    hide_running_tray,
     is_autostart_enabled,
     set_autostart_enabled,
 )
@@ -178,6 +179,23 @@ class TrayHelpersTests(unittest.TestCase):
             self.assertIsNone(fh2)
             assert fh1 is not None
             fh1.close()
+
+    def test_hide_running_tray_disables_autostart_and_signals_pid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            desktop = Path(tmp) / "autostart" / "obit-auto-auth-tray.desktop"
+            lock_path = Path(tmp) / "tray.lock"
+            set_autostart_enabled(True, desktop_path=desktop, exec_cmd="/usr/local/bin/obit-auth-tray")
+            lock_path.write_text("424242", encoding="utf-8")
+
+            with (
+                mock.patch("obit_auth.tray.is_pid_alive", return_value=True),
+                mock.patch("obit_auth.tray.os.kill") as kill_mock,
+            ):
+                stopped = hide_running_tray(lock_path=lock_path, desktop_path=desktop)
+
+            self.assertTrue(stopped)
+            self.assertFalse(is_autostart_enabled(desktop))
+            kill_mock.assert_called_once()
 
 
 if __name__ == "__main__":

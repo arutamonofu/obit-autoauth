@@ -28,6 +28,7 @@
 - **Запускать автоматически** — автозапуск при старте системы
 - **Показывать уведомления** — вкл/выкл всплывающие уведомления
 - **Открыть журнал работы** — посмотреть историю работы
+- **Скрыть иконку из трея** — убрать иконку, оставив автозащиту работать в фоне (вернуть иконку можно повторным запуском программы или командой `obit-auth tray` на Linux)
 - **Выход** — остановить и закрыть программу
 
 <details>
@@ -35,7 +36,7 @@
 
 - `windows/` — приложение для трея на C# (`.NET Framework 4.8`), установщики (`Install.bat` / `Uninstall.bat`).
 - `macos/` — приложение для строки меню на Swift (`AppKit` + `Network.framework`), установщики (`Install.command` / `Uninstall.command`).
-- `linux/` — `systemd --user` сервис, `obit-net-bypass`, CLI `obit-auth` (`status`, `now`, `logs`, `restart`), скрипты установки и тесты.
+- `linux/` — `systemd --user` сервис, `obit-net-bypass`, CLI `obit-auth` (`status`, `now`, `logs`, `restart`, `tray`, `hide-tray`, `notify`, `quit`), скрипты установки и тесты.
 - `dist/` — готовые архивы для релиза (`make build-windows`, `make build-macos`, `make build-linux`).
 - `.github/workflows/build-release.yml` — автосборка всех платформ при пуше тега `v*`.
 - `make test` — запуск тестов.

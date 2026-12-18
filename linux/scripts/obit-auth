@@ -26,8 +26,28 @@ case "$CMD" in
         fi
         nohup python3 -m obit_auth.tray >/dev/null 2>&1 &
         ;;
+    hide-tray)
+        python3 -m obit_auth.tray --hide
+        echo "Иконка трея скрыта. Демон продолжает работать в фоне."
+        ;;
+    notify)
+        ARG="${2:-}"
+        if [[ "$ARG" != "on" && "$ARG" != "off" ]]; then
+            echo "Использование: obit-auth notify {on|off}" >&2
+            exit 1
+        fi
+        ENABLED="True"
+        [[ "$ARG" == "off" ]] && ENABLED="False"
+        python3 -c "import os, signal; from obit_auth.config import DEFAULT_CONFIG_PATH, set_notifications_enabled; from obit_auth.state import read_state, is_pid_alive; set_notifications_enabled(DEFAULT_CONFIG_PATH, ${ENABLED}); st = read_state(); (os.kill(st.pid, signal.SIGHUP) if st and st.status != 'stopped' and is_pid_alive(st.pid) else None)"
+        echo "Уведомления: $ARG"
+        ;;
+    quit|stop)
+        python3 -m obit_auth.tray --hide || true
+        systemctl --user stop obit-auto-auth.service
+        echo "OBIT Auto-Auth остановлен."
+        ;;
     *)
-        echo "Использование: obit-auth {status|now|logs|restart|tray}"
+        echo "Использование: obit-auth {status|now|logs|restart|tray|hide-tray|notify|quit}"
         exit 1
         ;;
 esac

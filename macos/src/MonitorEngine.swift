@@ -83,6 +83,8 @@ final class AppSettings {
     private enum Keys {
         static let notificationsEnabled = "notificationsEnabled"
         static let welcomeShown = "welcomeShown"
+        static let trayIconVisible = "trayIconVisible"
+        static let hideHintShown = "hideHintShown"
     }
 
     private let defaults = UserDefaults.standard
@@ -102,6 +104,23 @@ final class AppSettings {
     var welcomeShown: Bool {
         get { defaults.bool(forKey: Keys.welcomeShown) }
         set { defaults.set(newValue, forKey: Keys.welcomeShown) }
+    }
+
+    var trayIconVisible: Bool {
+        get {
+            if defaults.object(forKey: Keys.trayIconVisible) == nil {
+                return true
+            }
+            return defaults.bool(forKey: Keys.trayIconVisible)
+        }
+        set {
+            defaults.set(newValue, forKey: Keys.trayIconVisible)
+        }
+    }
+
+    var hideHintShown: Bool {
+        get { defaults.bool(forKey: Keys.hideHintShown) }
+        set { defaults.set(newValue, forKey: Keys.hideHintShown) }
     }
 }
 

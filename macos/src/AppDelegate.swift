@@ -6,6 +6,16 @@ import UserNotifications
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     static let bundleId = "ru.obit.autoauth"
     static let wakeNotificationName = Notification.Name("ru.obit.autoauth.wake")
+    static let hideTrayNotificationName = Notification.Name("ru.obit.autoauth.hideTray")
+    static let checkNowNotificationName = Notification.Name("ru.obit.autoauth.checkNow")
+    static let quitNotificationName = Notification.Name("ru.obit.autoauth.quit")
+
+    private let trayOverride: Bool?
+
+    init(trayOverride: Bool? = nil) {
+        self.trayOverride = trayOverride
+        super.init()
+    }
 
     private let log = Logger()
     private let settings = AppSettings()
@@ -19,13 +29,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     )
 
-    private var statusBarItem: NSStatusItem!
+    private var statusBarItem: NSStatusItem?
+    private let statusMenu = NSMenu()
     private let statusMenuItem = NSMenuItem(title: "Проверка входа...", action: nil, keyEquivalent: "")
     private let portalMenuItem = NSMenuItem(title: "Открыть страницу входа", action: #selector(onOpenPortalClick), keyEquivalent: "")
     private let checkNowMenuItem = NSMenuItem(title: "Проверить и войти сейчас", action: #selector(onCheckNowClick), keyEquivalent: "")
     private let autostartMenuItem = NSMenuItem(title: "Запускать автоматически", action: #selector(onToggleAutostart), keyEquivalent: "")
     private let notifyMenuItem = NSMenuItem(title: "Показывать уведомления", action: #selector(onToggleNotify), keyEquivalent: "")
     private let openLogMenuItem = NSMenuItem(title: "Открыть журнал работы", action: #selector(onOpenLog), keyEquivalent: "")
+    private let hideTrayMenuItem = NSMenuItem(title: "Скрыть иконку из трея", action: #selector(onHideTrayClick), keyEquivalent: "")
     private let exitMenuItem = NSMenuItem(title: "Выход", action: #selector(onExit), keyEquivalent: "q")
 
     private var timer: Timer?
@@ -38,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var lastAlertKey = ""
     private var lastAlertDate = Date.distantPast
     private var lastPortalUrl = ""
+    private var lastPresentation = MonitorEngine.formatPresentation(status: .checking, authCount: 0, portalUrl: "")
 
     private var launchAgentUrl: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -45,12 +58,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let override = trayOverride {
+            settings.trayIconVisible = override
+        }
         setupNotifications()
-        setupStatusBar()
+        setupMenu()
+        if settings.trayIconVisible {
+            showStatusBarItem()
+        }
         setupMonitors()
 
         log.info("ObitAutoAuth started")
-        if !settings.welcomeShown {
+        if settings.trayIconVisible && !settings.welcomeShown {
             settings.welcomeShown = true
             showNotification(
                 key: "welcome",
@@ -82,12 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    private func setupStatusBar() {
-        statusBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusBarItem.button?.toolTip = "OBIT Wi-Fi Auto-Auth"
-
-        let menu = NSMenu()
-        menu.autoenablesItems = false
+    private func setupMenu() {
+        statusMenu.autoenablesItems = false
 
         statusMenuItem.isEnabled = false
         portalMenuItem.target = self
@@ -98,21 +113,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         notifyMenuItem.target = self
         notifyMenuItem.state = settings.notificationsEnabled ? .on : .off
         openLogMenuItem.target = self
+        hideTrayMenuItem.target = self
         exitMenuItem.target = self
 
-        menu.addItem(statusMenuItem)
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(portalMenuItem)
-        menu.addItem(checkNowMenuItem)
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(autostartMenuItem)
-        menu.addItem(notifyMenuItem)
-        menu.addItem(openLogMenuItem)
-        menu.addItem(NSMenuItem.separator())
-        menu.addItem(exitMenuItem)
+        statusMenu.addItem(statusMenuItem)
+        statusMenu.addItem(NSMenuItem.separator())
+        statusMenu.addItem(portalMenuItem)
+        statusMenu.addItem(checkNowMenuItem)
+        statusMenu.addItem(NSMenuItem.separator())
+        statusMenu.addItem(autostartMenuItem)
+        statusMenu.addItem(notifyMenuItem)
+        statusMenu.addItem(openLogMenuItem)
+        statusMenu.addItem(NSMenuItem.separator())
+        statusMenu.addItem(hideTrayMenuItem)
+        statusMenu.addItem(exitMenuItem)
 
-        statusBarItem.menu = menu
-        applyPresentation(MonitorEngine.formatPresentation(status: .checking, authCount: 0, portalUrl: ""))
+        applyPresentation(lastPresentation)
+    }
+
+    private func showStatusBarItem() {
+        if statusBarItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.toolTip = "OBIT Wi-Fi Auto-Auth"
+            item.menu = statusMenu
+            statusBarItem = item
+        }
+        statusBarItem?.button?.toolTip = lastPresentation.statusText
+        statusBarItem?.button?.image = renderMenuBarIcon(for: lastPresentation.iconColor)
+    }
+
+    private func hideStatusBarItem() {
+        if let item = statusBarItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusBarItem = nil
+        }
     }
 
     private func setupMonitors() {
@@ -133,6 +167,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             name: AppDelegate.wakeNotificationName,
             object: nil
         )
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(onHideTraySignal),
+            name: AppDelegate.hideTrayNotificationName,
+            object: nil
+        )
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(onCheckNowSignal),
+            name: AppDelegate.checkNowNotificationName,
+            object: nil
+        )
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(onQuitSignal),
+            name: AppDelegate.quitNotificationName,
+            object: nil
+        )
 
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { [weak self] _ in
@@ -149,12 +201,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func applyPresentation(_ p: UiPresentation) {
         DispatchQueue.main.async {
+            self.lastPresentation = p
             self.lastPortalUrl = p.showPortalAction ? p.portalUrl : ""
             self.portalMenuItem.isHidden = self.lastPortalUrl.isEmpty
             self.statusMenuItem.title = p.statusText
-            self.statusBarItem.button?.toolTip = p.statusText
-            self.statusBarItem.button?.image = self.renderMenuBarIcon(for: p.iconColor)
+            self.statusBarItem?.button?.toolTip = p.statusText
+            self.statusBarItem?.button?.image = self.renderMenuBarIcon(for: p.iconColor)
+            self.writeStateFile(statusText: p.statusText)
         }
+    }
+
+    private func writeStateFile(statusText: String) {
+        let stateUrl = URL(fileURLWithPath: log.logPath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("state.txt")
+        let trayState = settings.trayIconVisible ? "visible" : "hidden"
+        let content = "Status: \(statusText)\nTrayIcon: \(trayState)\n"
+        try? content.write(to: stateUrl, atomically: true, encoding: .utf8)
     }
 
     private func obitMarkPath(scale: CGFloat, offset: NSPoint) -> NSBezierPath {
@@ -282,13 +345,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     @objc private func onSecondInstanceWake() {
-        showNotification(
-            key: "already_running",
-            title: "OBIT Wi-Fi Auto-Auth",
-            text: "Программа уже запущена.",
-            force: true
-        )
+        DispatchQueue.main.async {
+            let wasHidden = !self.settings.trayIconVisible
+            self.settings.trayIconVisible = true
+            self.showStatusBarItem()
+            if !wasHidden {
+                self.showNotification(
+                    key: "already_running",
+                    title: "OBIT Wi-Fi Auto-Auth",
+                    text: "Программа уже запущена.",
+                    force: true
+                )
+            }
+        }
         triggerCheckAsync(forceBypass: true, manualTrigger: false)
+    }
+
+    @objc private func onHideTraySignal() {
+        DispatchQueue.main.async {
+            self.settings.trayIconVisible = false
+            self.hideStatusBarItem()
+        }
+    }
+
+    @objc private func onCheckNowSignal() {
+        triggerCheckAsync(forceBypass: true, manualTrigger: true)
+    }
+
+    @objc private func onQuitSignal() {
+        DispatchQueue.main.async {
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
+    @objc private func onHideTrayClick() {
+        settings.trayIconVisible = false
+        hideStatusBarItem()
+        if !settings.hideHintShown {
+            settings.hideHintShown = true
+            showNotification(
+                key: "hide_tray",
+                title: "OBIT Wi-Fi Auto-Auth",
+                text: "Значок скрыт. Программа продолжает работать в фоне. Запустите её снова, чтобы вернуть значок.",
+                force: true
+            )
+        }
     }
 
     @objc private func onOpenPortalClick() {

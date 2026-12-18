@@ -89,6 +89,8 @@ namespace ObitAutoAuth
 
         public bool NotificationsEnabled = true;
         public bool WelcomeShown = false;
+        public bool TrayIconVisible = true;
+        public bool HideHintShown = false;
 
         public AppSettings(string appDir)
         {
@@ -104,6 +106,8 @@ namespace ObitAutoAuth
                 string content = File.ReadAllText(_settingsPath, Encoding.UTF8);
                 NotificationsEnabled = content.IndexOf("notify=0", StringComparison.Ordinal) < 0;
                 WelcomeShown = content.IndexOf("welcome=1", StringComparison.Ordinal) >= 0;
+                TrayIconVisible = content.IndexOf("tray=0", StringComparison.Ordinal) < 0;
+                HideHintShown = content.IndexOf("hide_hint=1", StringComparison.Ordinal) >= 0;
             }
             catch
             {
@@ -116,10 +120,12 @@ namespace ObitAutoAuth
             try
             {
                 Directory.CreateDirectory(_appDir);
-                string content = string.Format("notify={0}{1}welcome={2}{1}",
+                string content = string.Format("notify={0}{1}welcome={2}{1}tray={3}{1}hide_hint={4}{1}",
                     NotificationsEnabled ? "1" : "0",
                     Environment.NewLine,
-                    WelcomeShown ? "1" : "0");
+                    WelcomeShown ? "1" : "0",
+                    TrayIconVisible ? "1" : "0",
+                    HideHintShown ? "1" : "0");
                 File.WriteAllText(_settingsPath, content, Encoding.UTF8);
             }
             catch
