@@ -188,73 +188,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return path
     }
 
-    private func renderMenuBarIcon(for color: IconColor) -> NSImage {
+    private func renderMenuBarIcon(for _: IconColor) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: true) { _ in
-            let fg = NSColor.black.withAlphaComponent(color == .gray ? 0.45 : 1.0)
-            fg.setFill()
+            NSColor.black.setFill()
             self.obitMarkPath(scale: 14.5 / 14.0, offset: NSPoint(x: 1.5, y: 1.75)).fill()
-
-            if color == .gray {
-                return true
-            }
-
-            let badgeCenter = NSPoint(x: 13.2, y: 13.2)
-            let cutoutRadius: CGFloat = 5.0
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current?.compositingOperation = .clear
-            NSBezierPath(ovalIn: NSRect(
-                x: badgeCenter.x - cutoutRadius,
-                y: badgeCenter.y - cutoutRadius,
-                width: cutoutRadius * 2,
-                height: cutoutRadius * 2
-            )).fill()
-            NSGraphicsContext.restoreGraphicsState()
-
-            switch color {
-            case .green:
-                NSColor.black.setStroke()
-                let check = NSBezierPath()
-                check.lineWidth = 1.9
-                check.lineCapStyle = .round
-                check.lineJoinStyle = .round
-                check.move(to: NSPoint(x: 10.4, y: 13.4))
-                check.line(to: NSPoint(x: 12.2, y: 15.2))
-                check.line(to: NSPoint(x: 15.8, y: 11.3))
-                check.stroke()
-            case .orange:
-                NSColor.black.setStroke()
-                let stem = NSBezierPath()
-                stem.lineWidth = 1.9
-                stem.lineCapStyle = .round
-                stem.move(to: NSPoint(x: 13.2, y: 10.3))
-                stem.line(to: NSPoint(x: 13.2, y: 13.4))
-                stem.stroke()
-                NSColor.black.setFill()
-                NSBezierPath(ovalIn: NSRect(x: 12.15, y: 14.8, width: 2.1, height: 2.1)).fill()
-            case .red:
-                let r: CGFloat = 4.2
-                NSColor.black.setFill()
-                NSBezierPath(ovalIn: NSRect(
-                    x: badgeCenter.x - r,
-                    y: badgeCenter.y - r,
-                    width: r * 2,
-                    height: r * 2
-                )).fill()
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current?.compositingOperation = .clear
-                NSColor.black.setStroke()
-                let stem = NSBezierPath()
-                stem.lineWidth = 1.7
-                stem.lineCapStyle = .round
-                stem.move(to: NSPoint(x: 13.2, y: 10.7))
-                stem.line(to: NSPoint(x: 13.2, y: 13.3))
-                stem.stroke()
-                NSBezierPath(ovalIn: NSRect(x: 12.3, y: 14.4, width: 1.8, height: 1.8)).fill()
-                NSGraphicsContext.restoreGraphicsState()
-            case .gray:
-                break
-            }
             return true
         }
         img.isTemplate = true

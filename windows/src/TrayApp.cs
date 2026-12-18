@@ -262,12 +262,9 @@ namespace ObitAutoAuth
             Size target = SystemInformation.SmallIconSize;
             int size = Math.Max(16, Math.Min(48, Math.Max(target.Width, target.Height)));
             float s = size / 16f;
-            bool lightTaskbar = IsLightTaskbar();
-            bool isInactive = dotColor == Color.Gray;
-            int alpha = isInactive ? 115 : 255;
-            Color fgColor = lightTaskbar
-                ? Color.FromArgb(alpha, 27, 27, 27)
-                : Color.FromArgb(alpha, 255, 255, 255);
+            Color iconColor = IsLightTaskbar()
+                ? Color.FromArgb(27, 27, 27)
+                : Color.FromArgb(255, 255, 255);
 
             using (Bitmap bmp = new Bitmap(size, size))
             using (Graphics g = Graphics.FromImage(bmp))
@@ -276,79 +273,9 @@ namespace ObitAutoAuth
                 g.Clear(Color.Transparent);
 
                 using (GraphicsPath mark = CreateObitMarkPath(14.5f / 14.0f * s, 0.75f * s, 0.75f * s))
-                using (SolidBrush fgBrush = new SolidBrush(fgColor))
+                using (SolidBrush fgBrush = new SolidBrush(iconColor))
                 {
                     g.FillPath(fgBrush, mark);
-                }
-
-                float cx = 11.8f * s;
-                float cy = 11.8f * s;
-                float cutR = 4.7f * s;
-                g.CompositingMode = CompositingMode.SourceCopy;
-                using (SolidBrush clearBrush = new SolidBrush(Color.Transparent))
-                {
-                    g.FillEllipse(clearBrush, cx - cutR, cy - cutR, cutR * 2f, cutR * 2f);
-                }
-                g.CompositingMode = CompositingMode.SourceOver;
-
-                if (isInactive)
-                {
-                    float r = 3.1f * s;
-                    using (SolidBrush b = new SolidBrush(fgColor))
-                    {
-                        g.FillEllipse(b, cx - r, cy - r, r * 2f, r * 2f);
-                    }
-                }
-                else if (dotColor == Color.LimeGreen)
-                {
-                    float r = 3.8f * s;
-                    using (SolidBrush b = new SolidBrush(Color.FromArgb(22, 163, 74)))
-                    {
-                        g.FillEllipse(b, cx - r, cy - r, r * 2f, r * 2f);
-                    }
-                    g.CompositingMode = CompositingMode.SourceCopy;
-                    using (Pen p = new Pen(Color.Transparent, 1.6f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                    {
-                        g.DrawLines(p, new PointF[]
-                        {
-                            new PointF(9.9f * s, 11.8f * s),
-                            new PointF(11.2f * s, 13.2f * s),
-                            new PointF(13.8f * s, 10.4f * s),
-                        });
-                    }
-                    g.CompositingMode = CompositingMode.SourceOver;
-                }
-                else if (dotColor == Color.Crimson)
-                {
-                    float r = 3.8f * s;
-                    using (SolidBrush b = new SolidBrush(Color.FromArgb(220, 38, 38)))
-                    {
-                        g.FillEllipse(b, cx - r, cy - r, r * 2f, r * 2f);
-                    }
-                    g.CompositingMode = CompositingMode.SourceCopy;
-                    using (Pen p = new Pen(Color.Transparent, 1.6f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    {
-                        g.DrawLine(p, 10.3f * s, 10.3f * s, 13.3f * s, 13.3f * s);
-                        g.DrawLine(p, 13.3f * s, 10.3f * s, 10.3f * s, 13.3f * s);
-                    }
-                    g.CompositingMode = CompositingMode.SourceOver;
-                }
-                else
-                {
-                    float r = 3.8f * s;
-                    using (SolidBrush b = new SolidBrush(Color.FromArgb(245, 158, 11)))
-                    {
-                        g.FillEllipse(b, cx - r, cy - r, r * 2f, r * 2f);
-                    }
-                    g.CompositingMode = CompositingMode.SourceCopy;
-                    using (Pen p = new Pen(Color.Transparent, 1.6f * s) { StartCap = LineCap.Round })
-                    using (SolidBrush dot = new SolidBrush(Color.Transparent))
-                    {
-                        g.DrawLine(p, cx, 9.65f * s, cx, 11.55f * s);
-                        float dr = 0.88f * s;
-                        g.FillEllipse(dot, cx - dr, 13.65f * s - dr, dr * 2f, dr * 2f);
-                    }
-                    g.CompositingMode = CompositingMode.SourceOver;
                 }
 
                 IntPtr hIcon = bmp.GetHicon();

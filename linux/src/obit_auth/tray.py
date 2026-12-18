@@ -27,46 +27,21 @@ DEFAULT_TRAY_EXEC = "/usr/local/bin/obit-auth-tray"
 
 TRAY_ICON_KEYS = ("gray", "green", "orange", "red")
 
-# Official OBIT 'O' mark normalized to 1..15 inside a 16x16 symbolic viewBox (14x14 live area),
-# with the bottom-right badge cutout (cx=11.8, cy=11.8, r=4.7) pre-subtracted so GTK symbolic
-# recoloring never breaks <mask> elements.
+# Tray artwork is just the OBIT 'O' mark, normalized to 1..15 inside a 16x16
+# symbolic viewBox (14x14 live area). It uses the panel's base foreground color,
+# with no status badge or state color.
 _OBIT_O_PATH = (
     "M 8.55 1.00 "
     "C 5.01 1.00 2.18 3.89 2.18 7.44 "
-    "L 1.00 7.44 L 1.00 15.00 L 8.36 15.00 "
-    "A 4.70 4.70 0 0 1 8.55 8.40 "
+    "L 1.00 7.44 L 1.00 15.00 L 8.55 15.00 "
+    "L 8.55 13.82 "
+    "C 12.10 13.82 15.00 10.92 15.00 7.38 "
+    "C 15.00 3.89 12.10 1.00 8.55 1.00 Z "
+    "M 8.55 4.37 "
+    "C 10.27 4.37 11.62 5.73 11.62 7.44 "
+    "C 11.62 9.15 10.27 10.51 8.55 10.51 "
     "L 8.55 7.44 L 5.48 7.44 "
-    "C 5.48 5.73 6.84 4.37 8.55 4.37 "
-    "C 10.16 4.37 11.44 5.56 11.60 7.10 "
-    "A 4.70 4.70 0 0 1 14.90 8.26 "
-    "C 14.96 7.96 15.00 7.66 15.00 7.38 "
-    "C 15.00 3.89 12.10 1.00 8.55 1.00 Z"
-)
-
-_BADGE_CIRCLE_PATH = (
-    "M 8.00 11.80 "
-    "A 3.80 3.80 0 1 0 15.60 11.80 "
-    "A 3.80 3.80 0 1 0 8.00 11.80 Z"
-)
-
-_BADGE_CHECK_CUTOUT = "M 9.35 11.85 L 11.20 13.80 L 14.35 10.40 L 13.35 9.45 L 11.20 11.80 L 10.35 10.90 Z"
-
-_BADGE_EXCL_CUTOUT = (
-    "M 11.80 8.85 "
-    "A 0.80 0.80 0 0 1 12.60 9.65 "
-    "L 12.60 11.45 "
-    "A 0.80 0.80 0 0 1 11.00 11.45 "
-    "L 11.00 9.65 "
-    "A 0.80 0.80 0 0 1 11.80 8.85 Z "
-    "M 10.92 13.65 "
-    "A 0.88 0.88 0 1 0 12.68 13.65 "
-    "A 0.88 0.88 0 1 0 10.92 13.65 Z"
-)
-
-_BADGE_X_CUTOUT = (
-    "M 10.59 9.71 L 11.80 10.92 L 13.01 9.71 L 13.89 10.59 L 12.68 11.80 "
-    "L 13.89 13.01 L 13.01 13.89 L 11.80 12.68 L 10.59 13.89 L 9.71 13.01 "
-    "L 10.92 11.80 L 9.71 10.59 Z"
+    "C 5.48 5.73 6.84 4.37 8.55 4.37 Z"
 )
 
 
@@ -102,41 +77,17 @@ def format_tray_presentation(state: DaemonState | None, daemon_alive: bool) -> t
 
 
 def render_tray_symbolic_svg(icon_key: str) -> str:
-    """Render a 16x16 freedesktop/KDE symbolic SVG icon with semantic status badge."""
-    mark_opacity = ' opacity="0.45"' if icon_key == "gray" else ""
-    if icon_key == "gray":
-        badge = '<circle cx="11.8" cy="11.8" r="3.1" class="ColorScheme-Text" fill="currentColor" opacity="0.45"/>'
-    elif icon_key == "green":
-        badge = (
-            f'<path d="{_BADGE_CIRCLE_PATH} {_BADGE_CHECK_CUTOUT}" '
-            'class="ColorScheme-PositiveText success" fill="#16A34A" fill-rule="evenodd"/>'
-        )
-    elif icon_key == "red":
-        badge = (
-            f'<path d="{_BADGE_CIRCLE_PATH} {_BADGE_X_CUTOUT}" '
-            'class="ColorScheme-NegativeText error" fill="#DC2626" fill-rule="evenodd"/>'
-        )
-    else:
-        badge = (
-            f'<path d="{_BADGE_CIRCLE_PATH} {_BADGE_EXCL_CUTOUT}" '
-            'class="ColorScheme-NeutralText warning" fill="#F59E0B" fill-rule="evenodd"/>'
-        )
-
+    """Render a 16x16 symbolic SVG icon containing only the base-colored OBIT mark."""
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">\n'
         '  <defs>\n'
         '    <style id="current-color-scheme" type="text/css">\n'
         '      .ColorScheme-Text { color: #dedede; }\n'
-        '      .ColorScheme-PositiveText { color: #16a34a; }\n'
-        '      .ColorScheme-NeutralText { color: #f59e0b; }\n'
-        '      .ColorScheme-NegativeText { color: #dc2626; }\n'
         '    </style>\n'
         '  </defs>\n'
-        f'  <path d="{_OBIT_O_PATH}" class="ColorScheme-Text" fill="currentColor" fill-rule="evenodd"{mark_opacity}/>\n'
-        f'  {badge}\n'
+        f'  <path d="{_OBIT_O_PATH}" class="ColorScheme-Text" fill="currentColor" fill-rule="evenodd"/>\n'
         '</svg>\n'
     )
-
 
 def ensure_tray_icons(icons_dir: Path) -> Path:
     """Write symbolic SVG tray icons into icons_dir and return the directory path."""

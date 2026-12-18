@@ -140,15 +140,24 @@ class TrayHelpersTests(unittest.TestCase):
     def test_ensure_tray_icons_creates_four_svgs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             icons_dir = ensure_tray_icons(Path(tmp) / "icons")
+            rendered: dict[str, str] = {}
             for color in ("gray", "green", "orange", "red"):
                 p = icons_dir / f"obit-tray-{color}-symbolic.svg"
                 self.assertTrue(p.exists())
                 svg = p.read_text(encoding="utf-8")
+                rendered[color] = svg
                 self.assertIn("<svg", svg)
                 self.assertIn('viewBox="0 0 16 16"', svg)
-                self.assertIn("ColorScheme-Text", svg)
+                self.assertIn('fill="currentColor"', svg)
                 self.assertIn('fill-rule="evenodd"', svg)
                 self.assertNotIn("<mask", svg)
+                # Only the base-colored OBIT logo: no badge, glyph or state color.
+                self.assertEqual(svg.count("<path"), 1)
+                self.assertNotIn("<circle", svg)
+                self.assertNotIn("opacity=", svg)
+                for forbidden in ("#16A34A", "#F59E0B", "#DC2626"):
+                    self.assertNotIn(forbidden, svg)
+            self.assertEqual(len(set(rendered.values())), 1)
 
     def test_autostart_toggle(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
